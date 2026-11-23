@@ -19,6 +19,84 @@ import { examQuestions as q1Ru } from './1-level-ru.js';
 import { examQuestions as q2Ru } from './2-level-ru.js';
 import { examQuestions as q3Ru } from './3-level-ru.js';
 
+const shuffleArray = (arr) => {
+  if (!Array.isArray(arr)) return arr;
+  const clone = [...arr];
+  for (let i = clone.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [clone[i], clone[j]] = [clone[j], clone[i]];
+  }
+  return clone;
+};
+
+// Universal va to'liq savol normalizatori — barcha joyda (yangi, compact restore, legacy restore, F5) bir xil ishlaydi
+const normalizeSingleQuestion = (q, isRussian, idx, shuffle = false) => {
+  if (!q) return null;
+  let normalizedQ = JSON.parse(JSON.stringify(q));
+  if (idx !== undefined && idx !== null) {
+    normalizedQ.id = idx + 1;
+  }
+
+  if (normalizedQ.type === 'SINGLE CHOICE') {
+    normalizedQ.type = 'MULTIPLE CHOICE';
+  }
+
+  if (normalizedQ.type === 'MATCHING') {
+    if (normalizedQ.options && normalizedQ.options.some(opt => opt.text && opt.text.includes('->'))) {
+      normalizedQ.type = 'MATCHING TASK';
+      normalizedQ.sourceItems = [];
+      normalizedQ.targetAreas = [];
+
+      normalizedQ.options.forEach((opt) => {
+        const parts = opt.text.split('->');
+        const leftText = parts[0].trim();
+        const rightText = parts.slice(1).join('->').trim();
+        const srcId = `src_${opt.id}`;
+        const tgtId = `tgt_${opt.id}`;
+        normalizedQ.targetAreas.push({ id: tgtId, label: rightText || leftText, correctAnswer: srcId });
+      });
+
+      const optionsForSource = shuffle ? shuffleArray(normalizedQ.options) : normalizedQ.options;
+      optionsForSource.forEach((opt) => {
+        const parts = opt.text.split('->');
+        const leftText = parts[0].trim();
+        const srcId = `src_${opt.id}`;
+        normalizedQ.sourceItems.push({ id: srcId, text: leftText });
+      });
+
+      delete normalizedQ.options;
+      delete normalizedQ.correctAnswers;
+    } else {
+      normalizedQ.type = 'MULTIPLE CHOICE';
+    }
+  }
+
+  if (normalizedQ.type === 'TRUE_FALSE_MATRIX' || normalizedQ.type === 'YES_NO_MATRIX') {
+    normalizedQ.type = 'INSTRUCTION SET';
+    normalizedQ.statements = (normalizedQ.options || []).map((opt, i) => ({
+      id: opt.id || `s${i}`,
+      text: opt.text,
+      options: q.type === 'TRUE_FALSE_MATRIX' 
+        ? (isRussian ? ['Верно', 'Неверно'] : ['True', 'False']) 
+        : (isRussian ? ['Да', 'Нет'] : ['Yes', 'No']),
+      correctAnswer: opt.answer !== undefined ? opt.answer : opt.correctAnswer
+    }));
+  }
+
+  if (shuffle) {
+    if (normalizedQ.options && Array.isArray(normalizedQ.options)) {
+      normalizedQ.options = shuffleArray(normalizedQ.options);
+    }
+    if (normalizedQ.statements && Array.isArray(normalizedQ.statements)) {
+      normalizedQ.statements = shuffleArray(normalizedQ.statements);
+    }
+    if (normalizedQ.sourceItems && Array.isArray(normalizedQ.sourceItems)) {
+      normalizedQ.sourceItems = shuffleArray(normalizedQ.sourceItems);
+    }
+  }
+
+  return normalizedQ;
+};
 
 const getInitialSession = () => {
   try {
@@ -41,6 +119,17 @@ const getInitialSession = () => {
 
     // Faqat haqiqiy faol imtihon sessiyasi bo'lsa (F5 yangilanganda tiklanadi)
     if (parsed && parsed.appState === 'EXAM' && parsed.sessionId && parsed.registration?.email) {
+      if (Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+        const isRussian = (parsed.registration?.language === 'ru') || (parsed.registration?.level || '').includes('(RU)');
+        parsed.questions = parsed.questions.map((q, idx) => {
+          const norm = normalizeSingleQuestion(q, isRussian, idx, false);
+          return {
+            ...norm,
+            userAnswers: q.userAnswers || ((norm.type === 'INSTRUCTION SET' || norm.type === 'MATCHING TASK') ? {} : []),
+            status: q.status || 'Not Started'
+          };
+        });
+      }
       return parsed;
     }
 
@@ -122,14 +211,18 @@ function App() {
   // Save session to localStorage on active state change
   useEffect(() => {
     if (appState === 'EXAM' || appState === 'WAITING' || appState === 'RESULT') {
-      localStorage.setItem('ic3_session', JSON.stringify({
-        sessionId,
-        requestId,
-        appState,
-        questions,
-        currentIndex,
-        registration
-      }));
+      try {
+        localStorage.setItem('ic3_session', JSON.stringify({
+          sessionId,
+          requestId,
+          appState,
+          questions,
+          currentIndex,
+          registration
+        }));
+      } catch (e) {
+        console.warn("Could not save session to localStorage:", e);
+      }
     } else if (appState === 'ADMIN') {
       sessionStorage.setItem('ic3_admin_auth', 'true');
     } else if (appState === 'HOME') {
@@ -321,78 +414,8 @@ function App() {
         else if (levelNum === 2) rawQuestions = isRussian ? q2Ru : q2;
         else rawQuestions = isRussian ? q3Ru : q3;
 
-        const shuffleArray = (arr) => {
-          if (!Array.isArray(arr)) return arr;
-          const clone = [...arr];
-          for (let i = clone.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [clone[i], clone[j]] = [clone[j], clone[i]];
-          }
-          return clone;
-        };
-
-        const initial = rawQuestions.map((q, idx) => {
-          let normalizedQ = JSON.parse(JSON.stringify(q));
-          normalizedQ.id = idx + 1;
-          
-          if (normalizedQ.type === 'SINGLE CHOICE') {
-            normalizedQ.type = 'MULTIPLE CHOICE';
-          }
-
-          if (normalizedQ.type === 'MATCHING') {
-            if (normalizedQ.options && normalizedQ.options.some(opt => opt.text && opt.text.includes('->'))) {
-              normalizedQ.type = 'MATCHING TASK';
-              normalizedQ.sourceItems = [];
-              normalizedQ.targetAreas = [];
-              
-              normalizedQ.options.forEach((opt) => {
-                const parts = opt.text.split('->');
-                const leftText = parts[0].trim();
-                const rightText = parts.slice(1).join('->').trim();
-                const srcId = `src_${opt.id}`;
-                const tgtId = `tgt_${opt.id}`;
-                normalizedQ.targetAreas.push({ id: tgtId, label: rightText || leftText, correctAnswer: srcId });
-              });
-
-              const shuffledOptions = shuffleArray(normalizedQ.options);
-              shuffledOptions.forEach((opt) => {
-                const parts = opt.text.split('->');
-                const leftText = parts[0].trim();
-                const srcId = `src_${opt.id}`;
-                normalizedQ.sourceItems.push({ id: srcId, text: leftText });
-              });
-
-              delete normalizedQ.options;
-              delete normalizedQ.correctAnswers;
-            } else {
-              normalizedQ.type = 'MULTIPLE CHOICE';
-            }
-          }
-          
-          if (normalizedQ.type === 'TRUE_FALSE_MATRIX' || normalizedQ.type === 'YES_NO_MATRIX') {
-            normalizedQ.type = 'INSTRUCTION SET';
-            normalizedQ.statements = (normalizedQ.options || []).map((opt, i) => ({
-              id: opt.id || `s${i}`,
-              text: opt.text,
-              options: q.type === 'TRUE_FALSE_MATRIX' 
-                ? (isRussian ? ['Верно', 'Неверно'] : ['True', 'False']) 
-                : (isRussian ? ['Да', 'Нет'] : ['Yes', 'No']),
-              correctAnswer: opt.answer || opt.correctAnswer
-            }));
-          }
-
-          if (normalizedQ.options && Array.isArray(normalizedQ.options)) {
-            normalizedQ.options = shuffleArray(normalizedQ.options);
-          }
-
-          if (normalizedQ.statements && Array.isArray(normalizedQ.statements)) {
-            normalizedQ.statements = shuffleArray(normalizedQ.statements);
-          }
-
-          if (normalizedQ.sourceItems && Array.isArray(normalizedQ.sourceItems)) {
-            normalizedQ.sourceItems = shuffleArray(normalizedQ.sourceItems);
-          }
-
+        const initial = (rawQuestions || []).map((q, idx) => {
+          const normalizedQ = normalizeSingleQuestion(q, isRussian, idx, true);
           return {
             ...normalizedQ,
             userAnswers: (normalizedQ.type === 'INSTRUCTION SET' || normalizedQ.type === 'MATCHING TASK') ? {} : [],
@@ -970,7 +993,16 @@ function App() {
         const savedQList = activeSession.questions || [];
         // Agar eski formatdagi to'liq savollar bo'lsa
         if (savedQList.length > 0 && savedQList[0].prompt) {
-          setQuestions(savedQList);
+          const isRussian = (language === 'ru') || (selectedLevel || '').includes('(RU)');
+          const normalizedLegacy = savedQList.map((q, idx) => {
+            const norm = normalizeSingleQuestion(q, isRussian, idx, false);
+            return {
+              ...norm,
+              userAnswers: q.userAnswers || ((norm.type === 'INSTRUCTION SET' || norm.type === 'MATCHING TASK') ? {} : []),
+              status: q.status || 'Not Started'
+            };
+          });
+          setQuestions(normalizedLegacy);
         } else if (savedQList.length > 0) {
           // Yangi ixcham format bo'lsa: static savollarga saqlangan holatlarni birlashtiramiz
           let levelNum = 1;
@@ -987,54 +1019,7 @@ function App() {
           const restored = (rawList || []).map((q, idx) => {
             const id = idx + 1;
             const sq = savedMap[id];
-            let normalizedQ = JSON.parse(JSON.stringify(q));
-            normalizedQ.id = id;
-            
-            // To'liq normalizatsiya — loadQuestions bilan bir xil mantiq
-            if (normalizedQ.type === 'SINGLE CHOICE') {
-              normalizedQ.type = 'MULTIPLE CHOICE';
-            }
-
-            if (normalizedQ.type === 'MATCHING') {
-              if (normalizedQ.options && normalizedQ.options.some(opt => opt.text && opt.text.includes('->'))) {
-                normalizedQ.type = 'MATCHING TASK';
-                normalizedQ.sourceItems = [];
-                normalizedQ.targetAreas = [];
-                
-                normalizedQ.options.forEach((opt) => {
-                  const parts = opt.text.split('->');
-                  const leftText = parts[0].trim();
-                  const rightText = parts.slice(1).join('->').trim();
-                  const srcId = `src_${opt.id}`;
-                  const tgtId = `tgt_${opt.id}`;
-                  normalizedQ.targetAreas.push({ id: tgtId, label: rightText || leftText, correctAnswer: srcId });
-                });
-
-                normalizedQ.options.forEach((opt) => {
-                  const parts = opt.text.split('->');
-                  const leftText = parts[0].trim();
-                  const srcId = `src_${opt.id}`;
-                  normalizedQ.sourceItems.push({ id: srcId, text: leftText });
-                });
-
-                delete normalizedQ.options;
-                delete normalizedQ.correctAnswers;
-              } else {
-                normalizedQ.type = 'MULTIPLE CHOICE';
-              }
-            }
-            
-            if (normalizedQ.type === 'TRUE_FALSE_MATRIX' || normalizedQ.type === 'YES_NO_MATRIX') {
-              normalizedQ.type = 'INSTRUCTION SET';
-              normalizedQ.statements = (normalizedQ.options || []).map((opt, i) => ({
-                id: opt.id || `s${i}`,
-                text: opt.text,
-                options: q.type === 'TRUE_FALSE_MATRIX' 
-                  ? (isRussian ? ['Верно', 'Неверно'] : ['True', 'False']) 
-                  : (isRussian ? ['Да', 'Нет'] : ['Yes', 'No']),
-                correctAnswer: opt.answer || opt.correctAnswer
-              }));
-            }
+            const normalizedQ = normalizeSingleQuestion(q, isRussian, idx, false);
 
             return {
               ...normalizedQ,
