@@ -989,7 +989,53 @@ function App() {
             const sq = savedMap[id];
             let normalizedQ = JSON.parse(JSON.stringify(q));
             normalizedQ.id = id;
-            if (normalizedQ.type === 'SINGLE CHOICE') normalizedQ.type = 'MULTIPLE CHOICE';
+            
+            // To'liq normalizatsiya — loadQuestions bilan bir xil mantiq
+            if (normalizedQ.type === 'SINGLE CHOICE') {
+              normalizedQ.type = 'MULTIPLE CHOICE';
+            }
+
+            if (normalizedQ.type === 'MATCHING') {
+              if (normalizedQ.options && normalizedQ.options.some(opt => opt.text && opt.text.includes('->'))) {
+                normalizedQ.type = 'MATCHING TASK';
+                normalizedQ.sourceItems = [];
+                normalizedQ.targetAreas = [];
+                
+                normalizedQ.options.forEach((opt) => {
+                  const parts = opt.text.split('->');
+                  const leftText = parts[0].trim();
+                  const rightText = parts.slice(1).join('->').trim();
+                  const srcId = `src_${opt.id}`;
+                  const tgtId = `tgt_${opt.id}`;
+                  normalizedQ.targetAreas.push({ id: tgtId, label: rightText || leftText, correctAnswer: srcId });
+                });
+
+                normalizedQ.options.forEach((opt) => {
+                  const parts = opt.text.split('->');
+                  const leftText = parts[0].trim();
+                  const srcId = `src_${opt.id}`;
+                  normalizedQ.sourceItems.push({ id: srcId, text: leftText });
+                });
+
+                delete normalizedQ.options;
+                delete normalizedQ.correctAnswers;
+              } else {
+                normalizedQ.type = 'MULTIPLE CHOICE';
+              }
+            }
+            
+            if (normalizedQ.type === 'TRUE_FALSE_MATRIX' || normalizedQ.type === 'YES_NO_MATRIX') {
+              normalizedQ.type = 'INSTRUCTION SET';
+              normalizedQ.statements = (normalizedQ.options || []).map((opt, i) => ({
+                id: opt.id || `s${i}`,
+                text: opt.text,
+                options: q.type === 'TRUE_FALSE_MATRIX' 
+                  ? (isRussian ? ['Верно', 'Неверно'] : ['True', 'False']) 
+                  : (isRussian ? ['Да', 'Нет'] : ['Yes', 'No']),
+                correctAnswer: opt.answer || opt.correctAnswer
+              }));
+            }
+
             return {
               ...normalizedQ,
               userAnswers: sq?.userAnswers || ((normalizedQ.type === 'INSTRUCTION SET' || normalizedQ.type === 'MATCHING TASK') ? {} : []),
