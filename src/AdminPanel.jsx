@@ -51,16 +51,9 @@ function AdminPanel({
   const saveAnnouncement = async (nextValue, successMessage) => {
     setIsSavingAnnouncement(true);
     try {
-      let { error } = await supabase
+      const { error } = await supabase
         .from('settings')
-        .update({ value: nextValue })
-        .eq('key', 'home_announcement');
-      if (error) {
-        const res = await supabase
-          .from('settings')
-          .upsert({ key: 'home_announcement', value: nextValue }, { onConflict: 'key' });
-        error = res.error;
-      }
+        .upsert({ key: 'home_announcement', value: nextValue }, { onConflict: 'key' });
       if (!error) {
         if (setAnnouncement) setAnnouncement(nextValue);
         setAnnouncementDraft(nextValue);
