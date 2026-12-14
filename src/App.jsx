@@ -12,6 +12,7 @@ import FaceRegistrationModal from './components/FaceRegistrationModal';
 import FaceProctoringWidget from './components/FaceProctoringWidget';
 import AntiScreenCaptureShield from './components/AntiScreenCaptureShield';
 import AdminLoginModal from './components/AdminLoginModal';
+import { DEFAULT_ANNOUNCEMENT } from './constants/announcement';
 import { examQuestions as q1 } from './1-level.js';
 import { examQuestions as q2 } from './2-level.js';
 import { examQuestions as q3 } from './3-level.js';
@@ -331,6 +332,7 @@ function App() {
   }, [appState]);
 
   const [levelsStatus, setLevelsStatus] = useState({ '1-Level': true, '2-Level': true, '3-Level': true });
+  const [announcement, setAnnouncement] = useState(DEFAULT_ANNOUNCEMENT);
 
   useEffect(() => {
     async function loadSettings() {
@@ -343,8 +345,10 @@ function App() {
         if (data) {
           const levels = data.find(d => d.key === 'levels_status');
           const admin = data.find(d => d.key === 'admin_creds');
+          const ann = data.find(d => d.key === 'home_announcement');
           if (levels && levels.value) setLevelsStatus(levels.value);
           if (admin && admin.value) setAdminCreds(admin.value);
+          if (ann && ann.value) setAnnouncement({ ...DEFAULT_ANNOUNCEMENT, ...ann.value });
         }
       } catch (err) {
         console.warn("loadSettings error:", err);
@@ -1200,6 +1204,7 @@ function App() {
           onOpenAdminLogin={() => setShowAdminLoginModal(true)}
           language={language}
           setLanguage={handleLanguageChange}
+          announcement={announcement}
         />
         <FaceRegistrationModal
           isOpen={showFaceModal}
@@ -1238,6 +1243,8 @@ function App() {
         setLevelsStatus={setLevelsStatus} 
         adminCreds={adminCreds} 
         setAdminCreds={setAdminCreds} 
+        announcement={announcement}
+        setAnnouncement={setAnnouncement}
       />
     );
   }

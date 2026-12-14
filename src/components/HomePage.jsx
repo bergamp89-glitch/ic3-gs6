@@ -1,18 +1,174 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { DEFAULT_ANNOUNCEMENT } from '../constants/announcement';
 
-function HomePage({ 
-  registration, 
-  setRegistration, 
-  registrationErrors, 
-  setRegistrationErrors, 
-  handleStartExam, 
-  isSubmitting, 
-  showInactiveModal, 
+function HomePage({
+  registration,
+  setRegistration,
+  registrationErrors,
+  setRegistrationErrors,
+  handleStartExam,
+  isSubmitting,
+  showInactiveModal,
   setShowInactiveModal,
   onOpenAdminLogin,
   language = 'en',
-  setLanguage
+  setLanguage,
+  announcement = DEFAULT_ANNOUNCEMENT
 }) {
+  const [showPlatform, setShowPlatform] = useState(false);
+  const activeAnnouncement = announcement || DEFAULT_ANNOUNCEMENT;
+  const shouldShowAnnouncement = activeAnnouncement.enabled !== false && !showPlatform;
+
+  const topParagraphs = (activeAnnouncement.bodyTop || '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const bottomParagraphs = (activeAnnouncement.bodyBottom || '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const phoneHref = (activeAnnouncement.phone || '').replace(/\s+/g, '');
+  const telegramHandle = (activeAnnouncement.telegram || '').trim();
+  const telegramUsername = telegramHandle.replace(/^@/, '');
+
+  if (shouldShowAnnouncement) {
+    return (
+      <div className="min-h-screen flex items-start sm:items-center justify-center bg-[#e6ebf0] px-3 py-4 sm:p-6">
+        <div className="w-full max-w-3xl bg-white rounded-sm shadow-md overflow-hidden border-t-4 border-[#1a446b]">
+          {/* Header */}
+          <div className="bg-[#1a446b] text-white px-4 py-4 sm:px-8 sm:py-6 relative overflow-hidden">
+            <div className="absolute top-0 right-0 opacity-10 transform translate-x-4 -translate-y-4 pointer-events-none">
+              <svg className="w-24 h-24 sm:w-40 sm:h-40" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+              </svg>
+            </div>
+            <div className="relative z-10 flex items-center gap-3">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/10 flex items-center justify-center flex-shrink-0">
+                <svg className="w-4 h-4 sm:w-5 sm:h-5 text-blue-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
+                  />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                {activeAnnouncement.badge && (
+                  <div className="text-[11px] sm:text-xs font-bold text-[#8baecf] uppercase tracking-widest">
+                    {activeAnnouncement.badge}
+                  </div>
+                )}
+                {activeAnnouncement.title && (
+                  <h1 className="text-lg sm:text-2xl font-bold tracking-wide leading-snug">
+                    {activeAnnouncement.title}
+                  </h1>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Announcement Body */}
+          <div className="px-4 py-5 sm:p-8 md:p-10 space-y-4 sm:space-y-5 text-gray-700 text-[15px] sm:text-base leading-[1.7] sm:leading-relaxed break-words">
+            {topParagraphs.map((para, idx) => {
+              const isHeading = para === para.toUpperCase() && /[A-ZА-ЯЁ]/.test(para) && para.length < 100;
+              if (isHeading) {
+                return (
+                  <div key={idx} className="pt-3 border-t border-gray-200">
+                    <h2 className="text-[13px] sm:text-base font-bold text-[#1a446b] uppercase tracking-wide leading-snug">
+                      {para}
+                    </h2>
+                  </div>
+                );
+              }
+              return (
+                <p key={idx} className="whitespace-pre-line">
+                  {para}
+                </p>
+              );
+            })}
+
+            {(activeAnnouncement.contactIntro ||
+              activeAnnouncement.responsiblePerson ||
+              activeAnnouncement.phone ||
+              activeAnnouncement.telegram) && (
+              <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 sm:p-5 space-y-2.5">
+                {activeAnnouncement.contactIntro && (
+                  <p className="font-medium text-gray-800 whitespace-pre-line">
+                    {activeAnnouncement.contactIntro}
+                  </p>
+                )}
+                <p className="font-semibold text-gray-800">
+                  Mas&rsquo;ul shaxs:{' '}
+                  {activeAnnouncement.responsiblePerson ? (
+                    <span className="font-normal text-gray-700">{activeAnnouncement.responsiblePerson}</span>
+                  ) : null}
+                </p>
+                {(activeAnnouncement.phone || activeAnnouncement.telegram) && (
+                  <div>
+                    <p className="font-semibold text-[#1a446b] mb-2">Bog&lsquo;lanish uchun:</p>
+                    <ul className="space-y-2 text-gray-700">
+                      {activeAnnouncement.phone && (
+                        <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-[#1a446b] font-bold">&bull;</span>
+                          <span>Telefon:</span>
+                          <a
+                            href={`tel:${phoneHref}`}
+                            className="font-semibold text-[#1a446b] hover:underline py-0.5"
+                          >
+                            {activeAnnouncement.phone}
+                          </a>
+                        </li>
+                      )}
+                      {activeAnnouncement.telegram && (
+                        <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-[#1a446b] font-bold">&bull;</span>
+                          <span>Telegram:</span>
+                          <a
+                            href={`https://t.me/${telegramUsername}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#1a446b] hover:underline py-0.5"
+                          >
+                            {telegramHandle}
+                          </a>
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {bottomParagraphs.map((para, idx) => (
+              <p key={idx} className="whitespace-pre-line">
+                {para}
+              </p>
+            ))}
+
+            <div className="pt-3 border-t border-gray-200 text-right">
+              {activeAnnouncement.signatureLabel && (
+                <p className="font-semibold text-gray-800">{activeAnnouncement.signatureLabel}</p>
+              )}
+              <a
+                href="#platform"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setShowPlatform(true);
+                }}
+                className="font-bold text-[#1a446b] hover:underline active:opacity-80 cursor-pointer inline-block py-1.5"
+              >
+                {activeAnnouncement.signatureLink || 'Platformaga kirish'}
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#e6ebf0] p-4">
       <div className="w-full max-w-4xl bg-white rounded-sm shadow-md overflow-hidden">

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from './supabase';
+import { DEFAULT_ANNOUNCEMENT } from './constants/announcement';
 
 function AdminPanel({ 
   setAppState, 
@@ -7,7 +8,9 @@ function AdminPanel({
   levelsStatus, 
   setLevelsStatus, 
   adminCreds, 
-  setAdminCreds 
+  setAdminCreds,
+  announcement = DEFAULT_ANNOUNCEMENT,
+  setAnnouncement
 }) {
   const [requests, setRequests] = useState([]);
   const [activeTab, setActiveTab] = useState(() => {
@@ -15,10 +18,10 @@ function AdminPanel({
       const hash = window.location.hash;
       if (hash.includes('tab=')) {
         const tab = hash.split('tab=')[1]?.split('&')[0];
-        if (['dashboard', 'results', 'passwords'].includes(tab)) return tab;
+        if (['dashboard', 'results', 'announcement', 'passwords'].includes(tab)) return tab;
       }
       const saved = localStorage.getItem('ic3_admin_tab');
-      if (saved && ['dashboard', 'results', 'passwords'].includes(saved)) return saved;
+      if (saved && ['dashboard', 'results', 'announcement', 'passwords'].includes(saved)) return saved;
     } catch (e) {}
     return 'dashboard';
   });
@@ -38,6 +41,37 @@ function AdminPanel({
   const [leaderboardPage, setLeaderboardPage] = useState(1);
   const [selectedPhotoUser, setSelectedPhotoUser] = useState(null);
   const [isRefreshingRequests, setIsRefreshingRequests] = useState(false);
+  const [announcementDraft, setAnnouncementDraft] = useState(announcement || DEFAULT_ANNOUNCEMENT);
+  const [isSavingAnnouncement, setIsSavingAnnouncement] = useState(false);
+
+  useEffect(() => {
+    setAnnouncementDraft(announcement || DEFAULT_ANNOUNCEMENT);
+  }, [announcement]);
+
+  const saveAnnouncement = async (nextValue, successMessage) => {
+    setIsSavingAnnouncement(true);
+    try {
+      let { error } = await supabase
+        .from('settings')
+        .update({ value: nextValue })
+        .eq('key', 'home_announcement');
+      if (error) {
+        const res = await supabase
+          .from('settings')
+          .upsert({ key: 'home_announcement', value: nextValue }, { onConflict: 'key' });
+        error = res.error;
+      }
+      if (!error) {
+        if (setAnnouncement) setAnnouncement(nextValue);
+        setAnnouncementDraft(nextValue);
+        alert(successMessage);
+      } else {
+        alert('Xatolik: ' + error.message);
+      }
+    } finally {
+      setIsSavingAnnouncement(false);
+    }
+  };
 
   const filterRequests = (list, query) => {
     if (!query || !query.trim()) return list;
@@ -217,6 +251,12 @@ function AdminPanel({
                 className={`text-left px-4 py-3 rounded-sm font-medium transition-colors whitespace-nowrap ${activeTab === 'results' ? 'bg-[#1a446b] text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'}`}
               >
                 Imtihon Natijalari
+              </button>
+              <button 
+                onClick={() => handleTabChange('announcement')}
+                className={`text-left px-4 py-3 rounded-sm font-medium transition-colors whitespace-nowrap ${activeTab === 'announcement' ? 'bg-[#1a446b] text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'}`}
+              >
+                E&apos;lon bo&apos;limi
               </button>
               <button 
                 onClick={() => handleTabChange('passwords')}
@@ -635,6 +675,200 @@ function AdminPanel({
                      </>
                    )}
                 </div>
+              )}
+
+              {activeTab === 'announcement' && (
+                 <div>
+                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 border-b pb-2">
+                     <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                       Bosh sahifa e&apos;loni
+                       <span
+                         className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                           announcementDraft.enabled !== false
+                             ? 'bg-emerald-100 text-emerald-800'
+                             : 'bg-red-100 text-red-700'
+                         }`}
+                       >
+                         {announcementDraft.enabled !== false ? 'Faol' : "O'chirilgan"}
+                       </span>
+                     </h2>
+                     <div className="flex flex-wrap items-center gap-2">
+                       {announcementDraft.enabled !== false ? (
+                         <button
+                           type="button"
+                           disabled={isSavingAnnouncement}
+                           onClick={() => {
+                             if (window.confirm("E'lonni o'chirmoqchimisiz? O'chirilganda foydalanuvchilar to'g'ridan-to'g'ri platforma bosh sahifasiga kiradi.")) {
+                               saveAnnouncement({ ...announcementDraft, enabled: false }, "E'lon o'chirildi!");
+                             }
+                           }}
+                           className="bg-red-600 hover:bg-red-700 disabled:bg-gray-400 text-white px-3.5 py-2 rounded-sm text-xs font-semibold transition-colors"
+                         >
+                           E&apos;lonni o&apos;chirish
+                         </button>
+                       ) : (
+                         <button
+                           type="button"
+                           disabled={isSavingAnnouncement}
+                           onClick={() =>
+                             saveAnnouncement({ ...announcementDraft, enabled: true }, "E'lon qayta yoqildi!")
+                           }
+                           className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 text-white px-3.5 py-2 rounded-sm text-xs font-semibold transition-colors"
+                         >
+                           E&apos;lonni yoqish
+                         </button>
+                       )}
+                       <button
+                         type="button"
+                         disabled={isSavingAnnouncement}
+                         onClick={() => {
+                           if (window.confirm("E'lon matnini standart holatga qaytarmoqchimisiz?")) {
+                             setAnnouncementDraft(DEFAULT_ANNOUNCEMENT);
+                           }
+                         }}
+                         className="border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 px-3.5 py-2 rounded-sm text-xs font-semibold transition-colors"
+                       >
+                         Standart matnni tiklash
+                       </button>
+                     </div>
+                   </div>
+
+                   <div className="bg-gray-50 border border-gray-200 p-4 sm:p-6 rounded-sm space-y-4 max-w-3xl">
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                       <div>
+                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                           Yuqori yorliq
+                         </label>
+                         <input
+                           type="text"
+                           value={announcementDraft.badge || ''}
+                           onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, badge: e.target.value }))}
+                           className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b]"
+                         />
+                       </div>
+                       <div>
+                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                           Sarlavha
+                         </label>
+                         <input
+                           type="text"
+                           value={announcementDraft.title || ''}
+                           onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, title: e.target.value }))}
+                           className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b]"
+                         />
+                       </div>
+                     </div>
+
+                     <div>
+                       <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                         Asosiy e&apos;lon matni (abzaslar orasini bo&apos;sh qator bilan ajrating)
+                       </label>
+                       <textarea
+                         rows={8}
+                         value={announcementDraft.bodyTop || ''}
+                         onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, bodyTop: e.target.value }))}
+                         className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b] leading-relaxed"
+                       />
+                     </div>
+
+                     <div>
+                       <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                         Bog&apos;lanish bloki matni
+                       </label>
+                       <input
+                         type="text"
+                         value={announcementDraft.contactIntro || ''}
+                         onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, contactIntro: e.target.value }))}
+                         className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b]"
+                       />
+                     </div>
+
+                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                       <div>
+                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                           Mas&apos;ul shaxs
+                         </label>
+                         <input
+                           type="text"
+                           value={announcementDraft.responsiblePerson || ''}
+                           onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, responsiblePerson: e.target.value }))}
+                           placeholder="Ixtiyoriy"
+                           className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b]"
+                         />
+                       </div>
+                       <div>
+                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                           Telefon
+                         </label>
+                         <input
+                           type="text"
+                           value={announcementDraft.phone || ''}
+                           onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, phone: e.target.value }))}
+                           className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b]"
+                         />
+                       </div>
+                       <div>
+                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                           Telegram
+                         </label>
+                         <input
+                           type="text"
+                           value={announcementDraft.telegram || ''}
+                           onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, telegram: e.target.value }))}
+                           className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b]"
+                         />
+                       </div>
+                     </div>
+
+                     <div>
+                       <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                         Yakuniy matn
+                       </label>
+                       <textarea
+                         rows={4}
+                         value={announcementDraft.bodyBottom || ''}
+                         onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, bodyBottom: e.target.value }))}
+                         className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b] leading-relaxed"
+                       />
+                     </div>
+
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                       <div>
+                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                           Imzo yorlig&apos;i
+                         </label>
+                         <input
+                           type="text"
+                           value={announcementDraft.signatureLabel || ''}
+                           onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, signatureLabel: e.target.value }))}
+                           className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b]"
+                         />
+                       </div>
+                       <div>
+                         <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
+                           Platformaga kirish ssilkasi matni
+                         </label>
+                         <input
+                           type="text"
+                           value={announcementDraft.signatureLink || ''}
+                           onChange={(e) => setAnnouncementDraft((prev) => ({ ...prev, signatureLink: e.target.value }))}
+                           className="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#1a446b]"
+                         />
+                       </div>
+                     </div>
+
+                     <button
+                       type="button"
+                       disabled={isSavingAnnouncement}
+                       onClick={() =>
+                         saveAnnouncement(announcementDraft, "E'lon muvaffaqiyatli saqlandi!")
+                       }
+                       className="bg-[#1a446b] text-white px-4 py-3 rounded-sm text-sm font-semibold hover:bg-[#153655] disabled:bg-gray-400 w-full mt-2 transition-colors shadow-sm"
+                     >
+                       {isSavingAnnouncement ? 'Saqlanmoqda...' : "O'zgarishlarni saqlash"}
+                     </button>
+                   </div>
+                 </div>
               )}
 
               {activeTab === 'passwords' && (
