@@ -11,7 +11,7 @@ export const DEFAULT_ANNOUNCEMENT = {
   ].join('\n\n'),
   contactIntro:
     "Murojaatlarni qabul qilish, mavjud muammolarni o‘rganish va ularni hal etish bo‘yicha",
-  responsiblePerson: '',
+  responsiblePerson: 'Akbarjon Isoqjonov',
   phone: '+998 93 629 50 55',
   telegram: '@sd1sd1',
   bodyBottom: [
